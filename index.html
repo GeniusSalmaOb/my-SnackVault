@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#d97a98">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Snack Vault">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<title>Snack Vault</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a vault control console. Mode panel on top, controls beside it,
+   then one tile per sensor, then camera + device health, then the event log. */
+:root {
+  --bg: #f7eef1;        /* soft blush */
+  --panel: #ffffff;
+  --panel-2: #f2e4e9;
+  --line: #e7d4db;
+  --text: #3a2d32;
+  --muted: #8b7a81;
+  --brass: #d97a98;     /* pink accent */
+  --ok: #7a9e7e;        /* sage green */
+  --warn: #d49a4e;
+  --bad: #c73a4e;
+  --f-display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --f-body: "Barlow", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--f-body); font-size: 15px; line-height: 1.45; }
+button, input { font: inherit; }
+.wrap { max-width: 1200px; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left)); display: grid; gap: 16px; }
+
+/* top bar */
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.brand { display: flex; align-items: center; gap: 10px; margin-right: auto; }
+.brand .dial { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--brass); position: relative; }
+.brand .dial::after { content: ""; position: absolute; left: 50%; top: 4px; width: 3px; height: 11px; background: var(--brass); transform: translateX(-50%); border-radius: 2px; }
+.brand h1 { font-family: var(--f-display); font-size: 26px; letter-spacing: .02em; margin: 0; text-transform: uppercase; }
+.pill { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); font-size: 13px; color: var(--muted); white-space: nowrap; }
+.pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.pill.on i { background: var(--ok); box-shadow: 0 0 0 3px rgba(122,158,126,.25); }
+.pill.off i { background: var(--bad); }
+.pill.wait i { background: var(--warn); }
+.btn { border: 1px solid var(--line); background: var(--panel-2); color: var(--text); padding: 9px 14px; border-radius: 10px; cursor: pointer; font-weight: 600; }
+.btn:hover:not(:disabled) { border-color: var(--brass); }
+.btn:focus-visible, input:focus-visible { outline: 3px solid var(--brass); outline-offset: 2px; }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+.btn.ghost { background: transparent; }
+.btn.brass { background: var(--brass); color: #fff; border-color: var(--brass); }
+.btn.red { background: var(--bad); border-color: var(--bad); color: #fff; }
+.btn.green { background: var(--ok); border-color: var(--ok); color: #fff; }
+
+/* alarm banner */
+.banner { display: none; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--bad); color: #fff; border-radius: 12px; padding: 12px 16px; font-weight: 600; }
+.banner.show { display: flex; animation: pulse 1s infinite; }
+.banner .btn { background: #fff; color: var(--text); border-color: #fff; }
+.banner .btn.green { background: var(--ok); color: #fff; border-color: var(--ok); }
+.banner b { font-family: var(--f-display); font-size: 22px; letter-spacing: .03em; text-transform: uppercase; }
+@keyframes pulse { 50% { background: #a82e40; } }
+
+/* top grid */
+.top { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; min-width: 0; box-shadow: 0 1px 3px rgba(150,90,110,.08); }
+.card h2 { margin: 0 0 12px; font-family: var(--f-display); font-size: 15px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.mode { display: grid; gap: 10px; border-left: 6px solid var(--muted); }
+.mode .label { font-family: var(--f-display); font-size: clamp(44px, 7vw, 68px); line-height: 1; font-weight: 700; letter-spacing: .02em; }
+.mode .sub { color: var(--muted); font-size: 15px; min-height: 22px; }
+.mode.DISARMED { border-left-color: var(--ok); } .mode.DISARMED .label { color: var(--ok); }
+.mode.ARMING { border-left-color: var(--warn); } .mode.ARMING .label { color: var(--warn); }
+.mode.ARMED { border-left-color: var(--brass); } .mode.ARMED .label { color: var(--brass); }
+.mode.ALARM { border-left-color: var(--bad); } .mode.ALARM .label { color: var(--bad); }
+.mode .facts { display: flex; flex-wrap: wrap; gap: 8px; }
+.controls { display: grid; gap: 10px; align-content: start; }
+.controls .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.controls .big { font-size: 18px; padding: 14px; font-family: var(--f-display); letter-spacing: .06em; text-transform: uppercase; }
+.note { color: var(--muted); font-size: 13px; margin: 0; }
+
+/* sensors */
+.sensors { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.tile { background: var(--panel); box-shadow: 0 1px 3px rgba(150,90,110,.08); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; border-top: 4px solid var(--line); }
+.tile .name { font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+.tile .val { font-family: var(--f-display); font-size: 26px; font-weight: 700; line-height: 1.1; }
+.tile .small { font-size: 12.5px; color: var(--muted); font-family: var(--f-mono); }
+.tile.ok { border-top-color: var(--ok); } .tile.ok .val { color: var(--ok); }
+.tile.bad { border-top-color: var(--bad); } .tile.bad .val { color: var(--bad); }
+.tile.warn { border-top-color: var(--warn); } .tile.warn .val { color: var(--warn); }
+.tile.hit { box-shadow: 0 0 0 2px var(--bad); }
+.meter { position: relative; height: 8px; border-radius: 4px; background: var(--panel-2); overflow: hidden; }
+.meter span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--brass); border-radius: 4px; transition: width .3s; }
+.meter i { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--bad); }
+
+/* lower grid */
+.lower { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.servo { display: grid; grid-template-columns: 150px 1fr; gap: 14px; align-items: center; }
+.servo svg { width: 150px; height: 90px; }
+.servo .arc { fill: none; stroke: var(--panel-2); stroke-width: 12; }
+.servo .needle { stroke: var(--brass); stroke-width: 4; stroke-linecap: round; transition: transform .4s; transform-origin: 75px 80px; }
+.servo .hub { fill: var(--brass); }
+.servo .tick { fill: var(--muted); font: 500 10px var(--f-mono); }
+input[type=range] { width: 100%; accent-color: var(--brass); }
+.btnrow { display: flex; gap: 8px; flex-wrap: wrap; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.stat { background: var(--panel-2); border-radius: 10px; padding: 10px 12px; }
+.stat b { display: block; font-family: var(--f-mono); font-size: 18px; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+
+/* log */
+.logwrap { max-height: 360px; overflow: auto; }
+.log { list-style: none; margin: 0; padding: 0; display: grid; }
+.log li { display: grid; grid-template-columns: 76px 74px 1fr; gap: 10px; padding: 7px 4px; border-bottom: 1px solid var(--line); align-items: baseline; }
+.log time { font-family: var(--f-mono); font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chip { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; padding: 1px 7px; border-radius: 999px; background: var(--panel-2); color: var(--muted); text-align: center; justify-self: start; }
+.chip.alarm { background: var(--bad); color: #fff; }
+.chip.warn { background: var(--warn); color: #fff; }
+.chip.mode { background: var(--brass); color: #fff; }
+.chip.local { background: var(--ok); color: #fff; }
+.chip.lock, .chip.boot { background: #dfe9df; color: #46644a; }
+.empty { color: var(--muted); padding: 10px 4px; }
+
+/* settings dialog */
+dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 18px; width: min(460px, 92vw); }
+dialog::backdrop { background: rgba(58,45,50,.35); }
+dialog h2 { margin: 0 0 4px; font-family: var(--f-display); font-size: 22px; text-transform: uppercase; letter-spacing: .04em; }
+.form { display: grid; gap: 10px; margin-top: 12px; }
+.form label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.form input[type=text], .form input[type=password], .form input[type=number] { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; }
+.form .two { display: grid; grid-template-columns: 1fr 110px; gap: 10px; }
+.check { display: flex !important; align-items: center; gap: 8px; color: var(--text) !important; }
+.err { color: var(--bad); font-size: 13px; min-height: 18px; margin: 0; }
+
+.login { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--bg); padding: 20px; }
+.login[hidden] { display: none; }
+.loginCard { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 26px 22px; width: min(360px, 100%); display: grid; gap: 12px; box-shadow: 0 8px 30px rgba(150,90,110,.15); }
+.loginCard .brand { margin: 0 0 4px; }
+.loginCard label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.loginCard input[type=text], .loginCard input[type=password] { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; font-size: 16px; }
+.loginCard .big { padding: 13px; font-size: 18px; font-family: var(--f-display); letter-spacing: .06em; text-transform: uppercase; }
+.shake { animation: shake .35s; }
+@keyframes shake { 25% { transform: translateX(-8px); } 50% { transform: translateX(8px); } 75% { transform: translateX(-4px); } }
+body.locked .wrap { visibility: hidden; }
+@media (max-width: 860px) {
+  .top, .lower { grid-template-columns: 1fr; }
+}
+@media (max-width: 420px) {
+  .servo { grid-template-columns: 1fr; }
+  .log li { grid-template-columns: 64px 1fr; }
+  .log li .msg { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .banner.show { animation: none; }
+  .needle, .meter span { transition: none; }
+}
+</style>
+</head>
+<body class="locked">
+<div class="login" id="login">
+  <form class="loginCard" id="loginForm" autocomplete="on">
+    <div class="brand"><div class="dial" aria-hidden="true"></div><h1>Snack Vault</h1></div>
+    <p class="note">Log in to see and control the vault.</p>
+    <label for="lUser">Username<input type="text" id="lUser" autocomplete="username" autocapitalize="none" required></label>
+    <label for="lPass">Password<input type="password" id="lPass" autocomplete="current-password" required></label>
+    <label class="check" for="lKeep"><input type="checkbox" id="lKeep"> Keep me logged in on this device</label>
+    <p class="err" id="lErr"></p>
+    <button class="btn brass big" type="submit">Log in</button>
+  </form>
+</div>
+<main class="wrap">
+  <div class="bar">
+    <div class="brand"><div class="dial" aria-hidden="true"></div><h1>Snack Vault</h1></div>
+    <span class="pill off" id="pBroker"><i></i><span>Broker: not connected</span></span>
+    <span class="pill off" id="pDevice"><i></i><span>Vault: offline</span></span>
+    <button class="btn ghost" id="bAlerts" type="button">Phone alerts: off</button>
+    <button class="btn ghost" id="bDemo" type="button">Demo</button>
+    <button class="btn" id="bSettings" type="button">Connect</button>
+    <button class="btn ghost" id="bLogout" type="button">Log out</button>
+  </div>
+
+  <div class="banner" id="banner" role="alert">
+    <span><b>Alarm</b> &nbsp;<span id="bannerMsg">Sensor tripped</span></span>
+    <span class="btnrow">
+      <button class="btn" type="button" data-cmd="silence">Silence siren</button>
+      <button class="btn green" type="button" data-cmd="disarm">Disarm</button>
+    </span>
+  </div>
+
+  <section class="top">
+    <div class="card mode DISARMED" id="modeCard">
+      <h2>Vault status</h2>
+      <div class="label" id="modeLabel">NO DATA</div>
+      <div class="sub" id="modeSub">Connect to the broker to see the vault.</div>
+      <div class="facts">
+        <span class="pill" id="fSiren"><i></i><span>Siren off</span></span>
+        <span class="pill" id="fLock"><i></i><span>Door locked</span></span>
+        <span class="pill" id="fAge"><i></i><span>No update yet</span></span>
+      </div>
+    </div>
+    <div class="card controls">
+      <h2>Controls</h2>
+      <div class="row">
+        <button class="btn brass big" type="button" data-cmd="arm" id="bArm">Arm</button>
+        <button class="btn green big" type="button" data-cmd="disarm" id="bDisarm">Disarm</button>
+      </div>
+      <div class="row">
+        <button class="btn" type="button" data-cmd="unlock" id="bUnlock">Unlock door (3 s)</button>
+        <button class="btn" type="button" data-cmd="silence" id="bSilence">Silence siren</button>
+      </div>
+      <div class="row">
+        <button class="btn" type="button" data-cmd="siren_test" id="bTest">Siren test</button>
+        <button class="btn" type="button" id="bSound" aria-pressed="false">Alarm sound: off</button>
+      </div>
+      <p class="note">Unlock and siren test only work when disarmed. Arming gives you 10 seconds to walk away.</p>
+    </div>
+  </section>
+
+  <section class="sensors" aria-label="Sensors">
+    <div class="tile" id="tLaser"><div class="name">Laser tripwire</div><div class="val">--</div><div class="small">beam in front of the door</div></div>
+    <div class="tile" id="tPir"><div class="name">Motion (PIR)</div><div class="val">--</div><div class="small">front of the base</div></div>
+    <div class="tile" id="tLdr"><div class="name">Light (LDR)</div><div class="val">--</div><div class="meter"><span style="width:0"></span></div><div class="small">--</div></div>
+    <div class="tile" id="tKnock"><div class="name">Knock (piezo)</div><div class="val">--</div><div class="meter"><span style="width:0"></span><i></i></div><div class="small">--</div></div>
+    <div class="tile" id="tSonar"><div class="name">Distance (ultrasonic)</div><div class="val">--</div><div class="meter"><span style="width:0"></span><i></i></div><div class="small">--</div></div>
+    <div class="tile" id="tLock"><div class="name">Solenoid lock</div><div class="val">--</div><div class="small">pulses open on unlock</div></div>
+  </section>
+
+  <section class="lower">
+    <div class="card">
+      <h2>Camera aim</h2>
+      <div class="servo">
+        <svg viewBox="0 0 150 90" aria-hidden="true">
+          <path class="arc" d="M15 80 A60 60 0 0 1 135 80"/>
+          <text class="tick" x="2" y="88">0°</text><text class="tick" x="64" y="12">90°</text><text class="tick" x="126" y="88">180°</text>
+          <line class="needle" id="needle" x1="75" y1="80" x2="75" y2="28"/>
+          <circle class="hub" cx="75" cy="80" r="6"/>
+        </svg>
+        <div style="display:grid;gap:10px">
+          <label for="servoRange" class="note">Angle: <b id="servoVal">90</b>°</label>
+          <input type="range" id="servoRange" min="0" max="180" step="5" value="90">
+          <div class="btnrow">
+            <button class="btn" type="button" data-servo="0">Right side</button>
+            <button class="btn" type="button" data-servo="90">Front</button>
+            <button class="btn" type="button" data-servo="180">Left side</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Vault health</h2>
+      <div class="stats">
+        <div class="stat"><b id="sRssi">--</b><span>WiFi signal</span></div>
+        <div class="stat"><b id="sUp">--</b><span>Uptime</span></div>
+        <div class="stat"><b id="sHeap">--</b><span>Free memory</span></div>
+        <div class="stat"><b id="sPir">--</b><span>PIR</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="bar" style="margin-bottom:8px">
+      <h2 style="margin:0;margin-right:auto">Event log</h2>
+      <button class="btn ghost" type="button" id="bClear">Clear</button>
+    </div>
+    <div class="logwrap"><ul class="log" id="log"><li class="empty">No events yet.</li></ul></div>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <form method="dialog" id="form">
+    <h2>Connect to broker</h2>
+    <p class="note">Public HiveMQ broker: host broker.hivemq.com, port 8884, no username or password.</p>
+    <div class="form">
+      <div class="two">
+        <label for="fHost">Host<input type="text" id="fHost" placeholder="broker.hivemq.com" autocomplete="off" required></label>
+        <label for="fPort">WSS port<input type="number" id="fPort" value="8884" required></label>
+      </div>
+      <label for="fUser">Username (leave empty for a public broker)<input type="text" id="fUser" autocomplete="username"></label>
+      <label for="fPass">Password<input type="password" id="fPass" autocomplete="current-password"></label>
+      <label for="fBase">Topic base (same as TOPIC_BASE in the code)<input type="text" id="fBase" value="snackvault" required></label>
+      <label class="check" for="fRemember"><input type="checkbox" id="fRemember" checked> Remember on this computer</label>
+      <p class="err" id="fErr"></p>
+      <div class="btnrow" style="justify-content:flex-end">
+        <button class="btn ghost" type="button" id="bCancel">Cancel</button>
+        <button class="btn brass" type="submit" id="bConnect">Connect</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<script src="https://unpkg.com/mqtt@4.3.7/dist/mqtt.min.js"></script>
+<script>
+(() => {
+  // ===== LOGIN =====
+  // SHA-256 of "username:password". Make your own with make_hash.html and paste it here.
+  // Default login:  admin / snack1234
+  const LOGIN_HASH = '4a15a8f0c884a435fdd53ef199cbdd23c299940c02cc9b6a932d21e95042567d';
+  function sha256(s){s=unescape(encodeURIComponent(s));function rr(v,a){return(v>>>a)|(v<<(32-a))}var mp=Math.pow,mw=mp(2,32),i,j,res='',words=[],bl=s.length*8,h=[],k=[],pc=0,ic={};for(var c=2;pc<64;c++){if(!ic[c]){for(i=0;i<313;i+=c)ic[i]=c;h[pc]=(mp(c,.5)*mw)|0;k[pc++]=(mp(c,1/3)*mw)|0}}s+='\x80';while(s.length%64-56)s+='\x00';for(i=0;i<s.length;i++){j=s.charCodeAt(i);words[i>>2]|=j<<((3-i)%4)*8}words[words.length]=((bl/mw)|0);words[words.length]=bl;for(j=0;j<words.length;){var w=words.slice(j,j+=16),oh=h;h=h.slice(0,8);for(i=0;i<64;i++){var w15=w[i-15],w2=w[i-2],a=h[0],e=h[4];var t1=h[7]+(rr(e,6)^rr(e,11)^rr(e,25))+((e&h[5])^((~e)&h[6]))+k[i]+(w[i]=(i<16)?w[i]:(w[i-16]+(rr(w15,7)^rr(w15,18)^(w15>>>3))+w[i-7]+(rr(w2,17)^rr(w2,19)^(w2>>>10)))|0);var t2=(rr(a,2)^rr(a,13)^rr(a,22))+((a&h[1])^(a&h[2])^(h[1]&h[2]));h=[(t1+t2)|0].concat(h);h[4]=(h[4]+t1)|0}for(i=0;i<8;i++)h[i]=(h[i]+oh[i])|0}for(i=0;i<8;i++)for(j=3;j+1;j--){var b=(h[i]>>(j*8))&255;res+=((b<16)?0:'')+b.toString(16)}return res}
+
+  const $ = (id) => document.getElementById(id);
+  let authPass = '';
+  let client = null, base = 'snackvault', demo = null;
+  let lastState = null, lastStateAt = 0, deviceOnline = false;
+  let soundOn = false, audioCtx = null, beepTimer = null;
+  let events = [];
+
+  // ---------- settings ----------
+  const store = {
+    get() { try { return JSON.parse(localStorage.getItem('sv-conn') || 'null'); } catch { return null; } },
+    set(v) { try { localStorage.setItem('sv-conn', JSON.stringify(v)); } catch {} },
+    clear() { try { localStorage.removeItem('sv-conn'); } catch {} }
+  };
+
+  function pill(el, cls, text) {
+    el.className = 'pill ' + cls;
+    el.querySelector('span').textContent = text;
+  }
+
+  // ---------- MQTT ----------
+  function connect(cfg) {
+    stopDemo();
+    if (client) { client.end(true); client = null; }
+    base = cfg.base || 'snackvault';
+    pill($('pBroker'), 'wait', 'Broker: connecting...');
+    const url = `wss://${cfg.host}:${cfg.port}/mqtt`;
+    const opts = {
+      clientId: 'sv-dash-' + Math.random().toString(16).slice(2, 10),
+      clean: true, reconnectPeriod: 4000, connectTimeout: 8000
+    };
+    if (cfg.user) { opts.username = cfg.user; opts.password = cfg.pass; }
+    client = mqtt.connect(url, opts);
+    client.on('connect', () => {
+      pill($('pBroker'), 'on', 'Broker: connected');
+      client.subscribe(base + '/#', { qos: 1 });
+      send('status');
+    });
+    client.on('reconnect', () => pill($('pBroker'), 'wait', 'Broker: reconnecting...'));
+    client.on('close', () => pill($('pBroker'), 'off', 'Broker: not connected'));
+    client.on('error', (e) => {
+      pill($('pBroker'), 'off', 'Broker: ' + (e && e.message ? e.message : 'error'));
+      if (e && /auth|Not authorized|Bad user/i.test(e.message || '')) client.end(true);
+    });
+    client.on('message', (topic, payload) => onMessage(topic.slice(base.length + 1), payload.toString()));
+  }
+
+  function send(cmd) {
+    if (demo) { demoCommand(cmd); return; }
+    if (!client || !client.connected) { addEvent({ type: 'warn', msg: 'Not connected to the broker' }); return; }
+    client.publish(base + '/cmd', cmd === 'status' ? cmd : cmd + '|' + authPass, { qos: 1 });
+  }
+
+  function onMessage(sub, text) {
+    if (sub === 'state') {
+      try { render(JSON.parse(text)); } catch {}
+    } else if (sub === 'event') {
+      try { addEvent(JSON.parse(text)); } catch {}
+    } else if (sub === 'status') {
+      deviceOnline = text === 'online';
+      pill($('pDevice'), deviceOnline ? 'on' : 'off', deviceOnline ? 'Vault: online' : 'Vault: offline');
+    }
+  }
+
+  // ---------- rendering ----------
+  const CAUSE = { laser: 'Laser beam broken', pir: 'Motion in front', ldr: 'Shadow on the light sensor', flash: 'Flashlight on the light sensor', knock: 'Knock on the vault', sonar: 'Someone too close', none: '' };
+
+  function tile(id, cls, val, small) {
+    const t = $(id);
+    t.classList.remove('ok', 'bad', 'warn');
+    if (cls) t.classList.add(cls);
+    t.querySelector('.val').textContent = val;
+    if (small !== undefined) t.querySelector('.small').textContent = small;
+  }
+
+  function fmtUp(s) {
+    const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+    return h ? `${h}h ${m}m` : `${m}m ${s % 60}s`;
+  }
+
+  function render(s) {
+    lastState = s; lastStateAt = Date.now();
+    if (!demo && !deviceOnline) { deviceOnline = true; pill($('pDevice'), 'on', 'Vault: online'); }
+
+    const mc = $('modeCard');
+    mc.className = 'card mode ' + s.mode;
+    $('modeLabel').textContent = s.mode === 'ARMING' ? `ARMING ${s.armIn}s` : s.mode;
+    $('modeSub').textContent = {
+      DISARMED: 'Not guarding. Door can be unlocked.',
+      ARMING: 'Walk away now. Guarding starts when the countdown ends.',
+      ARMED: 'Guarding the snacks. Any sensor sets off the alarm.',
+      ALARM: CAUSE[s.cause] || 'Sensor tripped'
+    }[s.mode] || '';
+
+    pill($('fSiren'), s.siren ? 'off' : '', s.siren ? 'Siren ON' : 'Siren off');
+    pill($('fLock'), s.lock === 'unlocked' ? 'wait' : '', s.lock === 'unlocked' ? 'Door unlocked' : 'Door locked');
+
+    // banner + sound
+    const alarm = s.mode === 'ALARM';
+    if (window.__svAlarmCheck) window.__svAlarmCheck(s);
+    $('banner').classList.toggle('show', alarm);
+    $('bannerMsg').textContent = CAUSE[s.cause] || 'Sensor tripped';
+    setBeeping(alarm && soundOn);
+
+    // controls
+    const dis = s.mode === 'DISARMED';
+    $('bArm').disabled = !dis;
+    $('bDisarm').disabled = dis;
+    $('bUnlock').disabled = !dis;
+    $('bTest').disabled = !dis;
+    $('bSilence').disabled = !s.siren;
+
+    // sensors
+    tile('tLaser', s.laser === 'blocked' ? 'bad' : 'ok', s.laser === 'blocked' ? 'BLOCKED' : 'Clear');
+    if (!s.pirReady) tile('tPir', 'warn', 'Warming up');
+    else tile('tPir', s.pir ? 'bad' : 'ok', s.pir ? 'MOTION' : 'Quiet');
+
+    const armed = s.mode === 'ARMED' || s.mode === 'ALARM';
+    const up = s.ldr - s.ldrBase, down = s.ldrBase - s.ldr;
+    const ldrBad = armed && (up > s.ldrRise || down > s.ldrDrop);
+    const ldrWord = s.ldr < 300 ? 'Bright' : s.ldr > 2500 ? 'Dark' : 'Normal';
+    tile('tLdr', ldrBad ? 'bad' : 'ok', `${ldrWord} · ${s.ldr}`,
+         armed ? `base ${s.ldrBase}: shadow above ${s.ldrBase + s.ldrRise}, flash below ${Math.max(0, s.ldrBase - s.ldrDrop)}` : 'base is saved when you arm');
+    $('tLdr').querySelector('.meter span').style.width = (s.ldr / 4095 * 100).toFixed(1) + '%';
+
+    const kPct = Math.min(100, s.knock / Math.max(1, s.knockMax * 2) * 100);
+    tile('tKnock', s.knock >= s.knockMax ? 'bad' : 'ok', String(s.knock), `trips at ${s.knockMax}`);
+    $('tKnock').querySelector('.meter span').style.width = kPct + '%';
+    $('tKnock').querySelector('.meter i').style.left = '50%';
+
+    const near = s.dist > 0 && s.dist < s.distTrip;
+    tile('tSonar', near ? (armed ? 'bad' : 'warn') : 'ok', s.dist > 0 ? s.dist + ' cm' : 'Nothing', `trips under ${s.distTrip} cm`);
+    const dm = $('tSonar').querySelector('.meter');
+    dm.querySelector('span').style.width = (s.dist > 0 ? Math.max(3, 100 - s.dist / 100 * 100) : 0) + '%';
+    dm.querySelector('i').style.left = (100 - s.distTrip) + '%';
+    tile('tLock', s.lock === 'unlocked' ? 'warn' : 'ok', s.lock === 'unlocked' ? 'UNLOCKED' : 'Locked');
+
+    ['tLaser', 'tPir', 'tLdr', 'tKnock', 'tSonar'].forEach((id) => $(id).classList.remove('hit'));
+    const hitMap = { laser: 'tLaser', pir: 'tPir', ldr: 'tLdr', flash: 'tLdr', knock: 'tKnock', sonar: 'tSonar' };
+    if (alarm && hitMap[s.cause]) $(hitMap[s.cause]).classList.add('hit');
+
+    // servo
+    if (document.activeElement !== $('servoRange')) $('servoRange').value = s.servo;
+    showServo(s.servo);
+
+    // health
+    $('sRssi').textContent = s.rssi + ' dBm';
+    $('sUp').textContent = fmtUp(s.up);
+    $('sHeap').textContent = Math.round(s.heap / 1024) + ' KB';
+    $('sPir').textContent = s.pirReady ? 'Ready' : 'Warm-up';
+  }
+
+  function showServo(a) {
+    $('servoVal').textContent = a;
+    // 0 deg points right, 180 left: rotate the needle from -90 to +90
+    $('needle').style.transform = `rotate(${90 - a}deg)`;
+  }
+
+  // age of the last update
+  setInterval(() => {
+    if (!lastStateAt) return;
+    const age = Math.round((Date.now() - lastStateAt) / 1000);
+    pill($('fAge'), age > 8 ? 'off' : 'on', age > 8 ? `No data for ${age}s` : `Updated ${age}s ago`);
+  }, 1000);
+
+  // ---------- events ----------
+  function addEvent(e) {
+    events.unshift({ at: new Date(), type: e.type || 'info', msg: e.msg || '' });
+    events = events.slice(0, 150);
+    const ul = $('log');
+    ul.innerHTML = '';
+    if (!events.length) { ul.innerHTML = '<li class="empty">No events yet.</li>'; return; }
+    for (const ev of events) {
+      const li = document.createElement('li');
+      const t = document.createElement('time');
+      t.textContent = ev.at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+      const c = document.createElement('span');
+      c.className = 'chip ' + ev.type; c.textContent = ev.type;
+      const m = document.createElement('span');
+      m.className = 'msg'; m.textContent = ev.msg;
+      li.append(t, c, m);
+      ul.append(li);
+    }
+  }
+  $('bClear').onclick = () => { events = []; addEvent({ type: 'info', msg: 'Log cleared' }); };
+
+  // ---------- sound ----------
+  function setBeeping(on) {
+    if (on && !beepTimer) {
+      beepTimer = setInterval(() => {
+        try {
+          audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+          const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+          o.frequency.value = 880; g.gain.value = 0.08;
+          o.connect(g); g.connect(audioCtx.destination);
+          o.start(); o.stop(audioCtx.currentTime + 0.25);
+        } catch {}
+      }, 600);
+    } else if (!on && beepTimer) { clearInterval(beepTimer); beepTimer = null; }
+  }
+  $('bSound').onclick = () => {
+    soundOn = !soundOn;
+    try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch {}
+    $('bSound').textContent = 'Alarm sound: ' + (soundOn ? 'on' : 'off');
+    $('bSound').setAttribute('aria-pressed', soundOn);
+    if (lastState) setBeeping(lastState.mode === 'ALARM' && soundOn);
+  };
+
+  // ---------- buttons ----------
+  document.querySelectorAll('[data-cmd]').forEach((b) => b.addEventListener('click', () => send(b.dataset.cmd)));
+  document.querySelectorAll('[data-servo]').forEach((b) => b.addEventListener('click', () => {
+    $('servoRange').value = b.dataset.servo; showServo(+b.dataset.servo); send('servo:' + b.dataset.servo);
+  }));
+  $('servoRange').addEventListener('input', (e) => showServo(+e.target.value));
+  $('servoRange').addEventListener('change', (e) => send('servo:' + e.target.value));
+
+  // ---------- connect dialog ----------
+  const dlg = $('dlg');
+  function openDialog() {
+    const c = store.get() || {};
+    $('fHost').value = c.host || 'broker.hivemq.com'; $('fPort').value = c.port || 8884;
+    $('fUser').value = c.user || ''; $('fPass').value = c.pass || '';
+    $('fBase').value = c.base || 'snackvault'; $('fErr').textContent = '';
+    dlg.showModal();
+  }
+  $('bSettings').onclick = openDialog;
+  $('bCancel').onclick = () => dlg.close();
+  $('form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const host = $('fHost').value.trim().replace(/^(mqtts?|wss?):\/\//, '').replace(/[:/].*$/, '');
+    if (!host) { $('fErr').textContent = 'Enter the host.'; return; }
+    if (typeof mqtt === 'undefined') { $('fErr').textContent = 'MQTT library did not load. Check your internet connection.'; return; }
+    const cfg = { host, port: +$('fPort').value || 8884, user: $('fUser').value.trim(), pass: $('fPass').value, base: $('fBase').value.trim() || 'snackvault' };
+    if ($('fRemember').checked) store.set(cfg); else store.clear();
+    dlg.close();
+    connect(cfg);
+  });
+
+  // ---------- demo mode (no hardware needed) ----------
+  function stopDemo() {
+    if (!demo) return;
+    clearInterval(demo.timer); demo = null;
+    $('bDemo').textContent = 'Demo';
+    pill($('pDevice'), 'off', 'Vault: offline');
+  }
+  function demoCommand(cmd) {
+    const d = demo.s;
+    const ev = (type, msg) => addEvent({ type, msg });
+    if (cmd === 'arm' && d.mode === 'DISARMED') { d.mode = 'ARMING'; d.armIn = 10; ev('mode', 'Arming, exit delay started'); }
+    else if (cmd === 'disarm') { d.mode = 'DISARMED'; d.siren = false; d.cause = 'none'; ev('mode', 'Disarmed'); }
+    else if (cmd === 'unlock' && d.mode === 'DISARMED') { d.lock = 'unlocked'; demo.unlockAt = Date.now(); ev('lock', 'Unlocked for 3 s'); }
+    else if (cmd === 'silence') { d.siren = false; ev('info', 'Siren silenced'); }
+    else if (cmd === 'siren_test') ev('info', 'Siren test');
+    else if (cmd.startsWith('servo:')) d.servo = +cmd.slice(6);
+    render(d);
+  }
+  $('bDemo').onclick = () => {
+    if (demo) { stopDemo(); return; }
+    if (client) { client.end(true); client = null; pill($('pBroker'), 'off', 'Broker: not connected'); }
+    demo = { s: { mode: 'DISARMED', cause: 'none', armIn: 0, laser: 'clear', pir: false, pirReady: true,
+                  ldr: 815, ldrBase: 815, knock: 18, knockMax: 150, ldrRise: 700, ldrDrop: 500, dist: 85, distTrip: 20, siren: false, lock: 'locked',
+                  servo: 90, rssi: -58, up: 3725, heap: 182000 }, t: 0 };
+    $('bDemo').textContent = 'Stop demo';
+    pill($('pDevice'), 'on', 'Vault: demo');
+    addEvent({ type: 'boot', msg: 'Demo started: fake data, no hardware' });
+    demo.timer = setInterval(() => {
+      const d = demo.s; demo.t++;
+      d.up++; if (d.mode !== 'ALARM') { d.ldr = d.ldrBase + Math.round((Math.random() - .5) * 120); d.dist = 60 + Math.round(Math.random() * 60); } d.knock = Math.round(10 + Math.random() * 30);
+      if (d.lock === 'unlocked' && Date.now() - demo.unlockAt > 3000) { d.lock = 'locked'; addEvent({ type: 'lock', msg: 'Locked' }); }
+      if (d.mode === 'ARMING' && --d.armIn <= 0) { d.mode = 'ARMED'; addEvent({ type: 'mode', msg: 'Armed' }); }
+      if (d.mode === 'ARMED' && Math.random() < 0.08) {
+        const c = ['laser', 'pir', 'knock', 'sonar', 'ldr'][Math.floor(Math.random() * 5)];
+        d.mode = 'ALARM'; d.cause = c; d.siren = true; d.servo = { laser: 90, pir: 90, knock: 10, sonar: 90, ldr: 45 }[c];
+        if (c === 'sonar') d.dist = 12; if (c === 'ldr') d.ldr = 2900;
+        if (c === 'laser') d.laser = 'blocked'; if (c === 'pir') d.pir = true; if (c === 'knock') d.knock = 260;
+        addEvent({ type: 'alarm', msg: 'ALARM: ' + CAUSE[c] });
+      } else if (d.mode !== 'ALARM') { d.laser = 'clear'; d.pir = false; }
+      render(d);
+    }, 1000);
+    render(demo.s);
+  };
+
+  // ---------- phone app: service worker, alerts, reconnect ----------
+  let swReg = null, lastAlarmKey = '';
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').then((r) => { swReg = r; }).catch(() => {});
+  }
+  function alertsState() {
+    if (!('Notification' in window)) return 'unsupported';
+    return Notification.permission;          // default | granted | denied
+  }
+  function showAlertsButton() {
+    const st = alertsState(), b = $('bAlerts');
+    b.textContent = st === 'granted' ? 'Phone alerts: on' : st === 'denied' ? 'Alerts blocked' : st === 'unsupported' ? 'Alerts: install app first' : 'Phone alerts: off';
+    b.className = 'btn ' + (st === 'granted' ? 'green' : 'ghost');
+  }
+  $('bAlerts').onclick = async () => {
+    if (!('Notification' in window)) {
+      addEvent({ type: 'warn', msg: 'On iPhone: Safari > Share > Add to Home Screen, then open the app from its icon and tap this again.' });
+      return;
+    }
+    try { await Notification.requestPermission(); } catch {}
+    showAlertsButton();
+    if (Notification.permission === 'granted') notify('Snack Vault', 'Alerts are on. You will be told when the alarm goes off.', 'test');
+  };
+  async function notify(title, body, tag) {
+    try { if (navigator.vibrate) navigator.vibrate([300, 120, 300, 120, 600]); } catch {}
+    if (alertsState() !== 'granted') return;
+    try {
+      const reg = swReg || (navigator.serviceWorker && await navigator.serviceWorker.ready);
+      if (reg) await reg.showNotification(title, { body, tag, renotify: true, icon: 'icon-192.png', badge: 'icon-192.png', vibrate: [300, 120, 300] });
+    } catch {}
+  }
+  // called from render(): fire once per new alarm
+  window.__svAlarmCheck = (s) => {
+    if (s.mode === 'ALARM') {
+      const key = s.cause + '|' + Math.floor((s.up || 0) / 60);
+      if (key !== lastAlarmKey) { lastAlarmKey = key; notify('Snack Vault ALARM', CAUSE[s.cause] || 'Sensor tripped', 'alarm'); }
+    } else lastAlarmKey = '';
+  };
+  // phones pause the page in the background: reconnect as soon as it comes back
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && client && !client.connected) { try { client.reconnect(); } catch {} }
+  });
+  showAlertsButton();
+
+  // ---------- login ----------
+  const authStore = {
+    get() { try { return sessionStorage.getItem('sv-pass') || localStorage.getItem('sv-pass') || ''; } catch { return ''; } },
+    set(p, keep) { try { sessionStorage.setItem('sv-pass', p); if (keep) localStorage.setItem('sv-pass', p); } catch {} },
+    clear() { try { sessionStorage.removeItem('sv-user'); sessionStorage.removeItem('sv-pass'); localStorage.removeItem('sv-pass'); localStorage.removeItem('sv-user'); } catch {} }
+  };
+  let started = false;
+  function startApp() {
+    document.body.classList.remove('locked');
+    $('login').hidden = true;
+    if (started) return;
+    started = true;
+    const saved = store.get();
+    if (saved && saved.host) connect(saved); else setTimeout(openDialog, 300);
+  }
+  $('loginForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const u = $('lUser').value.trim(), p = $('lPass').value;
+    if (sha256(u + ':' + p) === LOGIN_HASH) {
+      authPass = p;
+      authStore.set(p, $('lKeep').checked);
+      try { sessionStorage.setItem('sv-user', u); } catch {}
+      try { if ($('lKeep').checked) localStorage.setItem('sv-user', u); } catch {}
+      $('lErr').textContent = '';
+      startApp();
+    } else {
+      $('lErr').textContent = 'Wrong username or password.';
+      const card = $('loginForm'); card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
+    }
+  });
+  $('bLogout').onclick = () => { authStore.clear(); if (client) client.end(true); location.reload(); };
+
+  // already logged in on this device?
+  (() => {
+    const p = authStore.get();
+    let u = ''; try { u = localStorage.getItem('sv-user') || ''; } catch {}
+    if (p && u && sha256(u + ':' + p) === LOGIN_HASH) { authPass = p; startApp(); return; }
+    if (p) { try { const su = sessionStorage.getItem('sv-user'); if (su && sha256(su + ':' + p) === LOGIN_HASH) { authPass = p; startApp(); return; } } catch {} }
+    setTimeout(() => $('lUser').focus(), 100);
+  })();
+})();
+</script>
+</body>
+</html>
