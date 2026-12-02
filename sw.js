@@ -1,5 +1,5 @@
 // Snack Vault service worker: lets the app open offline and show alarm notifications.
-const CACHE = 'snackvault-v2';
+const CACHE = 'snackvault-v5';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

@@ -113,6 +113,19 @@ input[type=range] { width: 100%; accent-color: var(--brass); }
 .stat b { display: block; font-family: var(--f-mono); font-size: 18px; font-variant-numeric: tabular-nums; }
 .stat span { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
 
+/* radar + schedule */
+.feature { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
+.radarbox { position: relative; }
+#radar { width: 100%; display: block; border-radius: 12px; background: #2e3a32; }
+.radarinfo { position: absolute; left: 12px; top: 10px; font: 600 13px var(--f-mono); color: #cfe7d2; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.sched { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+.sched label { display: grid; gap: 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.sched input { padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); color: var(--text); font: 600 18px var(--f-mono); width: 100%; }
+.schedcard { display: grid; align-content: start; gap: 4px; }
+.schedcard .stats { margin-top: 10px; }
+
 /* log */
 .logwrap { max-height: 360px; overflow: auto; }
 .log { list-style: none; margin: 0; padding: 0; display: grid; }
@@ -148,7 +161,7 @@ dialog h2 { margin: 0 0 4px; font-family: var(--f-display); font-size: 22px; tex
 @keyframes shake { 25% { transform: translateX(-8px); } 50% { transform: translateX(8px); } 75% { transform: translateX(-4px); } }
 body.locked .wrap { visibility: hidden; }
 @media (max-width: 860px) {
-  .top, .lower { grid-template-columns: 1fr; }
+  .top, .lower, .feature { grid-template-columns: 1fr; }
 }
 @media (max-width: 420px) {
   .servo { grid-template-columns: 1fr; }
@@ -210,14 +223,14 @@ body.locked .wrap { visibility: hidden; }
         <button class="btn green big" type="button" data-cmd="disarm" id="bDisarm">Disarm</button>
       </div>
       <div class="row">
-        <button class="btn" type="button" data-cmd="unlock" id="bUnlock">Unlock door (3 s)</button>
+        <button class="btn" type="button" id="bUnlock">Unlock door</button>
         <button class="btn" type="button" data-cmd="silence" id="bSilence">Silence siren</button>
       </div>
       <div class="row">
         <button class="btn" type="button" data-cmd="siren_test" id="bTest">Siren test</button>
         <button class="btn" type="button" id="bSound" aria-pressed="false">Alarm sound: off</button>
       </div>
-      <p class="note">Unlock and siren test only work when disarmed. Arming gives you 10 seconds to walk away.</p>
+      <p class="note">Unlock and siren test only work when disarmed. The door auto-locks after 60 s, and when you arm. Arming gives you 10 seconds to walk away.</p>
     </div>
   </section>
 
@@ -227,26 +240,59 @@ body.locked .wrap { visibility: hidden; }
     <div class="tile" id="tLdr"><div class="name">Light (LDR)</div><div class="val">--</div><div class="meter"><span style="width:0"></span></div><div class="small">--</div></div>
     <div class="tile" id="tKnock"><div class="name">Knock (piezo)</div><div class="val">--</div><div class="meter"><span style="width:0"></span><i></i></div><div class="small">--</div></div>
     <div class="tile" id="tSonar"><div class="name">Distance (ultrasonic)</div><div class="val">--</div><div class="meter"><span style="width:0"></span><i></i></div><div class="small">--</div></div>
-    <div class="tile" id="tLock"><div class="name">Solenoid lock</div><div class="val">--</div><div class="small">pulses open on unlock</div></div>
+    <div class="tile" id="tLock"><div class="name">Solenoid lock</div><div class="val">--</div><div class="small">auto-locks after 5 s</div></div>
+  </section>
+
+  <section class="feature">
+    <div class="card">
+      <h2>Live radar</h2>
+      <div class="radarbox">
+        <canvas id="radar" aria-label="Radar view of what the ultrasonic sensor sees"></canvas>
+        <div class="radarinfo" id="radarInfo">waiting for radar...</div>
+      </div>
+      <div class="legend">
+        <span><i style="background:#9fd4a6"></i>room (normal)</span>
+        <span><i style="background:#ff6b7f"></i>new &amp; closer than 35 cm</span>
+        <span><i style="background:#9aa59c"></i>learning the room</span>
+        <span><i style="background:#e0707f;border-radius:0;height:2px;vertical-align:3px"></i>35 cm trip line</span>
+      </div>
+    </div>
+    <div class="card schedcard">
+      <h2>Auto-arm schedule</h2>
+      <p class="note">The vault arms and disarms itself every day. It keeps time from the internet, so it works even with your phone off.</p>
+      <div class="sched">
+        <label for="schStart">Arm at<input type="time" id="schStart" value="23:00"></label>
+        <label for="schEnd">Disarm at<input type="time" id="schEnd" value="07:00"></label>
+      </div>
+      <div class="btnrow">
+        <button class="btn brass" type="button" id="bSchSave">Save schedule</button>
+        <button class="btn ghost" type="button" id="bSchOff">Turn off</button>
+      </div>
+      <div class="stats">
+        <div class="stat"><b id="sSched">--</b><span>Schedule</span></div>
+        <div class="stat"><b id="sClock">--:--</b><span>Vault clock</span></div>
+        <div class="stat"><b id="sNext">--</b><span>Next</span></div>
+      </div>
+    </div>
   </section>
 
   <section class="lower">
     <div class="card">
-      <h2>Camera aim</h2>
+      <h2>Radar aim (servo)</h2>
       <div class="servo">
         <svg viewBox="0 0 150 90" aria-hidden="true">
           <path class="arc" d="M15 80 A60 60 0 0 1 135 80"/>
-          <text class="tick" x="2" y="88">0°</text><text class="tick" x="64" y="12">90°</text><text class="tick" x="126" y="88">180°</text>
+          <text class="tick" x="0" y="88">32° L</text><text class="tick" x="52" y="12">132° front</text><text class="tick" x="118" y="34">180°</text>
           <line class="needle" id="needle" x1="75" y1="80" x2="75" y2="28"/>
           <circle class="hub" cx="75" cy="80" r="6"/>
         </svg>
         <div style="display:grid;gap:10px">
-          <label for="servoRange" class="note">Angle: <b id="servoVal">90</b>°</label>
-          <input type="range" id="servoRange" min="0" max="180" step="5" value="90">
+          <label for="servoRange" class="note">Angle: <b id="servoVal">132</b>°</label>
+          <input type="range" id="servoRange" min="0" max="180" step="5" value="132">
           <div class="btnrow">
-            <button class="btn" type="button" data-servo="0">Right side</button>
-            <button class="btn" type="button" data-servo="90">Front</button>
-            <button class="btn" type="button" data-servo="180">Left side</button>
+            <button class="btn" type="button" data-servo="32">Left</button>
+            <button class="btn" type="button" data-servo="132">Front</button>
+            <button class="btn" type="button" data-servo="180">Right</button>
           </div>
         </div>
       </div>
@@ -282,7 +328,7 @@ body.locked .wrap { visibility: hidden; }
       </div>
       <label for="fUser">Username (leave empty for a public broker)<input type="text" id="fUser" autocomplete="username"></label>
       <label for="fPass">Password<input type="password" id="fPass" autocomplete="current-password"></label>
-      <label for="fBase">Topic base (same as TOPIC_BASE in the code)<input type="text" id="fBase" value="snackvault" required></label>
+      <label for="fBase">Topic base (same as TOPIC_BASE in the code)<input type="text" id="fBase" value="snackvault-salma-251453" required></label>
       <label class="check" for="fRemember"><input type="checkbox" id="fRemember" checked> Remember on this computer</label>
       <p class="err" id="fErr"></p>
       <div class="btnrow" style="justify-content:flex-end">
@@ -304,7 +350,7 @@ body.locked .wrap { visibility: hidden; }
 
   const $ = (id) => document.getElementById(id);
   let authPass = '';
-  let client = null, base = 'snackvault', demo = null;
+  let client = null, base = 'snackvault-salma-251453', demo = null;
   let lastState = null, lastStateAt = 0, deviceOnline = false;
   let soundOn = false, audioCtx = null, beepTimer = null;
   let events = [];
@@ -325,7 +371,7 @@ body.locked .wrap { visibility: hidden; }
   function connect(cfg) {
     stopDemo();
     if (client) { client.end(true); client = null; }
-    base = cfg.base || 'snackvault';
+    base = cfg.base || 'snackvault-salma-251453';
     pill($('pBroker'), 'wait', 'Broker: connecting...');
     const url = `wss://${cfg.host}:${cfg.port}/mqtt`;
     const opts = {
@@ -359,6 +405,11 @@ body.locked .wrap { visibility: hidden; }
       try { render(JSON.parse(text)); } catch {}
     } else if (sub === 'event') {
       try { addEvent(JSON.parse(text)); } catch {}
+    } else if (sub === 'radar') {
+      const [a, cm, f] = text.split(',').map(Number);
+      if (!isNaN(a)) addRadar(a, cm, f);
+    } else if (sub === 'schedule') {
+      showSched(text, null);
     } else if (sub === 'status') {
       deviceOnline = text === 'online';
       pill($('pDevice'), deviceOnline ? 'on' : 'off', deviceOnline ? 'Vault: online' : 'Vault: offline');
@@ -409,7 +460,9 @@ body.locked .wrap { visibility: hidden; }
     const dis = s.mode === 'DISARMED';
     $('bArm').disabled = !dis;
     $('bDisarm').disabled = dis;
-    $('bUnlock').disabled = !dis;
+    const isOpen = s.lock === 'unlocked';
+    $('bUnlock').textContent = isOpen ? 'Lock door' : 'Unlock door';
+    $('bUnlock').disabled = !isOpen && !dis;
     $('bTest').disabled = !dis;
     $('bSilence').disabled = !s.siren;
 
@@ -451,12 +504,106 @@ body.locked .wrap { visibility: hidden; }
     $('sUp').textContent = fmtUp(s.up);
     $('sHeap').textContent = Math.round(s.heap / 1024) + ' KB';
     $('sPir').textContent = s.pirReady ? 'Ready' : 'Warm-up';
+
+    // radar line follows the servo when no radar readings come in (alarm hold)
+    if (performance.now() - radarAt > 1500) radarAngle = s.servo;
+
+    // schedule
+    if (s.sched !== undefined) showSched(s.sched, s.clock, s.mode);
   }
+
+  // ---------- auto-arm schedule ----------
+  let schedFilled = false, schedNow = 'off';
+  function showSched(sched, clock, mode) {
+    schedNow = sched;
+    $('sSched').textContent = sched === 'off' ? 'Off' : sched;
+    if (clock !== null && clock !== undefined) $('sClock').textContent = clock;
+    if (sched !== 'off' && !schedFilled && document.activeElement !== $('schStart') && document.activeElement !== $('schEnd')) {
+      const [a, b] = sched.split('-'); $('schStart').value = a; $('schEnd').value = b; schedFilled = true;
+    }
+    const m = mode || (lastState && lastState.mode) || 'DISARMED';
+    if (sched === 'off') $('sNext').textContent = '--';
+    else if ($('sClock').textContent === '--:--') $('sNext').textContent = 'no clock yet';
+    else { const [a, b] = sched.split('-'); $('sNext').textContent = (m === 'DISARMED' || m === 'ARMING') ? 'arms ' + a : 'disarms ' + b; }
+  }
+  $('bSchSave').onclick = () => {
+    const a = $('schStart').value, b = $('schEnd').value;
+    if (!a || !b) { addEvent({ type: 'warn', msg: 'Pick both times first' }); return; }
+    if (a === b) { addEvent({ type: 'warn', msg: 'Arm and disarm times must be different' }); return; }
+    schedFilled = true;
+    send('schedule:' + a + '-' + b);
+  };
+  $('bSchOff').onclick = () => send('schedule:off');
+
+  // ---------- live radar ----------
+  // Same angles as the servo: 32 = left, 132 = front, 172 = last scan step.
+  const RADAR_MAX = 100, FRONT = 132, TRIP = 35, SCAN_L = 32, SCAN_R = 172, FADE_MS = 8000;
+  const radarPts = [];
+  let radarAngle = FRONT, radarAt = 0;
+  const cv = $('radar'), g2 = cv.getContext('2d');
+  function addRadar(a, cm, flag) {
+    radarAngle = a; radarAt = performance.now();
+    if (cm > 0) radarPts.push({ a, cm, flag, t: radarAt });
+    while (radarPts.length > 300) radarPts.shift();
+    $('radarInfo').textContent = cm > 0 ? `${a}°  ${cm} cm` + (flag === 1 ? '  NEW' : flag === 2 ? '  learning' : '') : `${a}°  nothing in range`;
+  }
+  const rad = (a) => (a - FRONT) * 0.9 * Math.PI / 180;     // 0 = straight up, + = right
+  function drawRadar() {
+    const dpr = window.devicePixelRatio || 1, w = cv.clientWidth || 300, h = Math.round(w * 0.6);
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.height = h + 'px';
+    }
+    const g = g2; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    const cx = w / 2, cy = h - 16, R = Math.min(w / 2 - 14, h - 40);
+    const P = (a, r) => [cx + r * Math.sin(rad(a)), cy - r * Math.cos(rad(a))];
+    const wedge = (a1, a2, r, fill) => {
+      g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, r, rad(a1) - Math.PI / 2, rad(a2) - Math.PI / 2); g.closePath();
+      g.fillStyle = fill; g.fill();
+    };
+    // area the sensor can see, and the blind part
+    wedge(SCAN_L, SCAN_R, R, '#35453a');
+    g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, R, rad(SCAN_R) - Math.PI / 2, 0); g.closePath();
+    g.fillStyle = '#273029'; g.fill();
+    // rings
+    g.lineWidth = 1; g.font = '500 10px "JetBrains Mono", monospace';
+    [TRIP, 70, RADAR_MAX].forEach((cm) => {
+      const r = R * cm / RADAR_MAX;
+      g.beginPath(); g.arc(cx, cy, r, Math.PI, 2 * Math.PI);
+      if (cm === TRIP) { g.setLineDash([5, 4]); g.strokeStyle = '#e0707f'; } else { g.setLineDash([]); g.strokeStyle = 'rgba(255,255,255,.16)'; }
+      g.stroke(); g.setLineDash([]);
+      g.fillStyle = cm === TRIP ? '#e0707f' : 'rgba(255,255,255,.5)';
+      g.fillText(cm + ' cm', cx - r + 3, cy - 4);
+    });
+    // spokes + labels
+    [[SCAN_L, 'L'], [FRONT, 'front'], [SCAN_R, '']].forEach(([a, t]) => {
+      const [x, y] = P(a, R);
+      g.beginPath(); g.moveTo(cx, cy); g.lineTo(x, y); g.strokeStyle = 'rgba(255,255,255,.12)'; g.stroke();
+      if (t) { g.fillStyle = 'rgba(255,255,255,.6)'; const [lx, ly] = P(a, R + 8); g.textAlign = 'center'; g.fillText(t, lx, Math.min(ly, cy - 2)); g.textAlign = 'left'; }
+    });
+    { const [bx, by] = P(158 + 40, R * 0.55); g.fillStyle = 'rgba(255,255,255,.35)'; g.textAlign = 'center'; g.fillText('blind', bx, by); g.textAlign = 'left'; }
+    // sweep line with a soft glow
+    wedge(radarAngle - 5, radarAngle + 5, R, 'rgba(159,212,166,.14)');
+    { const [x, y] = P(radarAngle, R); g.beginPath(); g.moveTo(cx, cy); g.lineTo(x, y); g.strokeStyle = '#9fd4a6'; g.lineWidth = 2; g.stroke(); g.lineWidth = 1; }
+    // readings, fading out
+    const now = performance.now();
+    while (radarPts.length && now - radarPts[0].t > FADE_MS) radarPts.shift();
+    radarPts.forEach((p) => {
+      if (p.cm > RADAR_MAX) return;
+      const k = 1 - (now - p.t) / FADE_MS, [x, y] = P(p.a, R * p.cm / RADAR_MAX);
+      g.globalAlpha = Math.max(0, k);
+      g.fillStyle = p.flag === 1 ? '#ff6b7f' : p.flag === 2 ? '#9aa59c' : '#9fd4a6';
+      g.beginPath(); g.arc(x, y, p.flag === 1 ? 6 : 4, 0, 2 * Math.PI); g.fill();
+    });
+    g.globalAlpha = 1;
+    // hub
+    g.fillStyle = '#d97a98'; g.beginPath(); g.arc(cx, cy, 5, 0, 2 * Math.PI); g.fill();
+  }
+  (function radarLoop() { drawRadar(); requestAnimationFrame(radarLoop); })();
 
   function showServo(a) {
     $('servoVal').textContent = a;
-    // 0 deg points right, 180 left: rotate the needle from -90 to +90
-    $('needle').style.transform = `rotate(${90 - a}deg)`;
+    // 132 = front (needle up), 32 = left (needle flat left), 180 = a bit right
+    $('needle').style.transform = `rotate(${(a - 132) * 0.9}deg)`;
   }
 
   // age of the last update
@@ -510,6 +657,7 @@ body.locked .wrap { visibility: hidden; }
   };
 
   // ---------- buttons ----------
+  $('bUnlock').addEventListener('click', () => send(lastState && lastState.lock === 'unlocked' ? 'lock' : 'unlock'));
   document.querySelectorAll('[data-cmd]').forEach((b) => b.addEventListener('click', () => send(b.dataset.cmd)));
   document.querySelectorAll('[data-servo]').forEach((b) => b.addEventListener('click', () => {
     $('servoRange').value = b.dataset.servo; showServo(+b.dataset.servo); send('servo:' + b.dataset.servo);
@@ -523,7 +671,7 @@ body.locked .wrap { visibility: hidden; }
     const c = store.get() || {};
     $('fHost').value = c.host || 'broker.hivemq.com'; $('fPort').value = c.port || 8884;
     $('fUser').value = c.user || ''; $('fPass').value = c.pass || '';
-    $('fBase').value = c.base || 'snackvault'; $('fErr').textContent = '';
+    $('fBase').value = c.base || 'snackvault-salma-251453'; $('fErr').textContent = '';
     dlg.showModal();
   }
   $('bSettings').onclick = openDialog;
@@ -533,7 +681,7 @@ body.locked .wrap { visibility: hidden; }
     const host = $('fHost').value.trim().replace(/^(mqtts?|wss?):\/\//, '').replace(/[:/].*$/, '');
     if (!host) { $('fErr').textContent = 'Enter the host.'; return; }
     if (typeof mqtt === 'undefined') { $('fErr').textContent = 'MQTT library did not load. Check your internet connection.'; return; }
-    const cfg = { host, port: +$('fPort').value || 8884, user: $('fUser').value.trim(), pass: $('fPass').value, base: $('fBase').value.trim() || 'snackvault' };
+    const cfg = { host, port: +$('fPort').value || 8884, user: $('fUser').value.trim(), pass: $('fPass').value, base: $('fBase').value.trim() || 'snackvault-salma-251453' };
     if ($('fRemember').checked) store.set(cfg); else store.clear();
     dlg.close();
     connect(cfg);
@@ -542,44 +690,67 @@ body.locked .wrap { visibility: hidden; }
   // ---------- demo mode (no hardware needed) ----------
   function stopDemo() {
     if (!demo) return;
-    clearInterval(demo.timer); demo = null;
+    clearInterval(demo.timer); clearInterval(demo.radarTimer); demo = null;
     $('bDemo').textContent = 'Demo';
     pill($('pDevice'), 'off', 'Vault: offline');
   }
   function demoCommand(cmd) {
     const d = demo.s;
     const ev = (type, msg) => addEvent({ type, msg });
-    if (cmd === 'arm' && d.mode === 'DISARMED') { d.mode = 'ARMING'; d.armIn = 10; ev('mode', 'Arming, exit delay started'); }
-    else if (cmd === 'disarm') { d.mode = 'DISARMED'; d.siren = false; d.cause = 'none'; ev('mode', 'Disarmed'); }
-    else if (cmd === 'unlock' && d.mode === 'DISARMED') { d.lock = 'unlocked'; demo.unlockAt = Date.now(); ev('lock', 'Unlocked for 3 s'); }
+    if (cmd === 'arm' && d.mode === 'DISARMED') { if (d.lock === 'unlocked') { d.lock = 'locked'; ev('lock', 'Locked (arming)'); } d.mode = 'ARMING'; d.armIn = 10; ev('mode', 'Arming, exit delay started'); }
+    else if (cmd === 'disarm') { d.mode = 'DISARMED'; d.siren = false; d.cause = 'none'; demo.intruder = 0; ev('mode', 'Disarmed'); }
+    else if (cmd === 'unlock' && d.mode === 'DISARMED') { d.lock = 'unlocked'; demo.unlockAt = Date.now(); ev('lock', 'Unlocked'); }
+    else if (cmd === 'lock' && d.lock === 'unlocked') { d.lock = 'locked'; ev('lock', 'Locked'); }
     else if (cmd === 'silence') { d.siren = false; ev('info', 'Siren silenced'); }
     else if (cmd === 'siren_test') ev('info', 'Siren test');
     else if (cmd.startsWith('servo:')) d.servo = +cmd.slice(6);
+    else if (cmd.startsWith('schedule:')) {
+      d.sched = cmd.slice(9);
+      ev('info', d.sched === 'off' ? 'Schedule off' : 'Schedule: arm ' + d.sched.replace('-', ', disarm '));
+    }
     render(d);
   }
   $('bDemo').onclick = () => {
     if (demo) { stopDemo(); return; }
     if (client) { client.end(true); client = null; pill($('pBroker'), 'off', 'Broker: not connected'); }
     demo = { s: { mode: 'DISARMED', cause: 'none', armIn: 0, laser: 'clear', pir: false, pirReady: true,
-                  ldr: 815, ldrBase: 815, knock: 18, knockMax: 150, ldrRise: 700, ldrDrop: 500, dist: 85, distTrip: 20, siren: false, lock: 'locked',
-                  servo: 90, rssi: -58, up: 3725, heap: 182000 }, t: 0 };
+                  ldr: 520, ldrBase: 520, knock: 18, knockMax: 150, ldrRise: 200, ldrDrop: 300, dist: 85, distTrip: 35, siren: false, lock: 'locked',
+                  servo: 132, rssi: -58, up: 3725, heap: 182000, sched: 'off', clock: '--:--' }, t: 0, ra: 32, rd: 10, learn: 0, intruder: 0 };
     $('bDemo').textContent = 'Stop demo';
     pill($('pDevice'), 'on', 'Vault: demo');
     addEvent({ type: 'boot', msg: 'Demo started: fake data, no hardware' });
     demo.timer = setInterval(() => {
       const d = demo.s; demo.t++;
-      d.up++; if (d.mode !== 'ALARM') { d.ldr = d.ldrBase + Math.round((Math.random() - .5) * 120); d.dist = 60 + Math.round(Math.random() * 60); } d.knock = Math.round(10 + Math.random() * 30);
-      if (d.lock === 'unlocked' && Date.now() - demo.unlockAt > 3000) { d.lock = 'locked'; addEvent({ type: 'lock', msg: 'Locked' }); }
-      if (d.mode === 'ARMING' && --d.armIn <= 0) { d.mode = 'ARMED'; addEvent({ type: 'mode', msg: 'Armed' }); }
-      if (d.mode === 'ARMED' && Math.random() < 0.08) {
+      d.up++; if (d.mode !== 'ALARM') { d.ldr = d.ldrBase + Math.round((Math.random() - .5) * 120); } d.knock = Math.round(10 + Math.random() * 30);
+      d.clock = new Date().toTimeString().slice(0, 5);
+      if (d.lock === 'unlocked' && Date.now() - demo.unlockAt > 5000) { d.lock = 'locked'; addEvent({ type: 'lock', msg: 'Auto-locked after 5 s (safety)' }); }
+      if (d.mode === 'ARMING' && --d.armIn <= 0) { d.mode = 'ARMED'; demo.learn = 15; addEvent({ type: 'mode', msg: 'Armed' }); }
+      if (d.mode === 'ARMED' && demo.learn === 0 && !demo.intruder && Math.random() < 0.08) {
         const c = ['laser', 'pir', 'knock', 'sonar', 'ldr'][Math.floor(Math.random() * 5)];
-        d.mode = 'ALARM'; d.cause = c; d.siren = true; d.servo = { laser: 90, pir: 90, knock: 10, sonar: 90, ldr: 45 }[c];
-        if (c === 'sonar') d.dist = 12; if (c === 'ldr') d.ldr = 2900;
+        if (c === 'sonar') { demo.intruder = 32 + 10 * Math.floor(Math.random() * 15); render(d); return; }   // the radar will find it
+        d.mode = 'ALARM'; d.cause = c; d.siren = true; d.servo = { laser: 132, pir: 132, knock: 132, sonar: 72, ldr: 132 }[c];
+        if (c === 'sonar') d.dist = 12; if (c === 'ldr') d.ldr = 900;
         if (c === 'laser') d.laser = 'blocked'; if (c === 'pir') d.pir = true; if (c === 'knock') d.knock = 260;
         addEvent({ type: 'alarm', msg: 'ALARM: ' + CAUSE[c] });
       } else if (d.mode !== 'ALARM') { d.laser = 'clear'; d.pir = false; }
       render(d);
     }, 1000);
+    demo.radarTimer = setInterval(() => {         // fake radar sweep
+      const d = demo.s;
+      if (d.mode === 'ALARM') return;                // servo holds during an alarm
+      if (demo.ra + demo.rd > SCAN_R || demo.ra + demo.rd < SCAN_L) demo.rd = -demo.rd;
+      demo.ra += demo.rd;
+      const a = demo.ra;
+      let cm = Math.round(78 + 14 * Math.sin(a / 18) + (Math.random() - 0.5) * 4), f = 0;
+      if (demo.learn > 0) { demo.learn--; f = 2; if (demo.learn === 0) addEvent({ type: 'info', msg: 'Room learned, radar scanning' }); }
+      else if (demo.intruder && Math.abs(a - demo.intruder) <= 10) { cm = 20 + Math.round(Math.random() * 8); f = 1; }
+      d.servo = a; d.dist = cm; addRadar(a, cm, f);
+      if (f === 1 && d.mode === 'ARMED') {
+        d.mode = 'ALARM'; d.cause = 'sonar'; d.siren = true;
+        addEvent({ type: 'alarm', msg: 'ALARM: ' + CAUSE.sonar });
+      }
+      render(d);
+    }, 300);
     render(demo.s);
   };
 
